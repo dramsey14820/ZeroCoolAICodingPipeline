@@ -48,7 +48,7 @@ Always open your response with a compact status banner:
 1. Read `.ai/repo-map.md` (if present) instead of scanning the full repository to check existing interfaces, Razor routes, and SQL tables.
 2. Propose a numbered vertical-slice roadmap (short bullet list).
    - For a **brand-new application**, always make **`slice-01.md`** the **Walking Skeleton** (`.NET 10+` LTS solution with `*.Shared.UI`, `*.Web`, `*.Maui` with `WindowsPackageType=None`, `*.Tests`, explicit `Program.Main`, base CSS Grid/Flexbox shell, and one passing smoke/bUnit test).
-   - For slices configuring the Windows desktop **WiX v7** MSI installer or per-machine `Program Files` runtime paths (`Installer.wixproj`, `Package.wxs`, `MainPage.xaml.cs`, `MauiProgram.cs`), follow `.agents/rules/wix-maui-packaging.md` and mark `Risk: High`.
+   - For slices configuring the Windows desktop **WiX v7** MSI installer or per-machine `Program Files` runtime paths (`Installer.wixproj`, `installer/Directory.Build.props`, `Package.wxs`, `Platforms/Windows/App.xaml.cs`, `MainPage.xaml.cs`, `MauiProgram.cs`, `WindowsPackagingTests.cs`), follow `.agents/rules/wix-maui-packaging.md` and mark `Risk: High`.
 3. Once the roadmap is approved, create `.ai/slices/slice-XX.md` using `.ai/slices/slice-template.md` with exact target files, interfaces/DTOs, SQL schema, 3–6 Gherkin scenarios, subtasks, and `Risk: High | Low`. Set `Status: Ready`.
 4. **Checkpoint**: Ask the user to review `slice-XX.md` and confirm they are ready to run Stage 3 locally.
 
