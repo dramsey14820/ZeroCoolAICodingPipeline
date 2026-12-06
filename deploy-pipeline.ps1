@@ -49,7 +49,13 @@ $directoriesToCreate = @(
     '.agents\rules',
     '.agents\skills\feature-slice',
     '.agents\skills\pipeline-guide',
-    '.ai\slices'
+    '.agents\skills\ui-fidelity',
+    '.agents\skills\css-debug-playbook',
+    '.agents\skills\ui-reference-capture',
+    '.agents\skills\escalation-brief',
+    '.agents\skills\lessons-learned',
+    '.ai\slices',
+    '.ai\ui\lib'
 )
 
 $createdDirs = [System.Collections.Generic.List[string]]::new()
@@ -79,12 +85,38 @@ $filesToDeploy = @(
     @{ RelativePath = '.agents\rules\wix-maui-packaging.md';       PreserveIfExists = $false },
     @{ RelativePath = '.agents\skills\feature-slice\SKILL.md';     PreserveIfExists = $false },
     @{ RelativePath = '.agents\skills\pipeline-guide\SKILL.md';    PreserveIfExists = $false },
+    @{ RelativePath = '.agents\skills\ui-fidelity\SKILL.md';       PreserveIfExists = $false },
+    @{ RelativePath = '.agents\skills\css-debug-playbook\SKILL.md'; PreserveIfExists = $false },
+    @{ RelativePath = '.agents\skills\ui-reference-capture\SKILL.md'; PreserveIfExists = $false },
+    @{ RelativePath = '.agents\skills\escalation-brief\SKILL.md';  PreserveIfExists = $false },
+    @{ RelativePath = '.agents\skills\lessons-learned\SKILL.md';   PreserveIfExists = $false },
     @{ RelativePath = '.ai\constitution.md';                       PreserveIfExists = $true  },
+    @{ RelativePath = '.ai\lessons.md';                            PreserveIfExists = $true  },
+    @{ RelativePath = '.ai\models.json';                           PreserveIfExists = $true  },
     @{ RelativePath = '.ai\golden-slice-example.md';               PreserveIfExists = $false },
     @{ RelativePath = '.ai\run-stage.ps1';                         PreserveIfExists = $false },
     @{ RelativePath = '.ai\verify-slice.ps1';                      PreserveIfExists = $false },
     @{ RelativePath = '.ai\update-repo-map.ps1';                   PreserveIfExists = $false },
-    @{ RelativePath = '.ai\slices\slice-template.md';              PreserveIfExists = $false }
+    @{ RelativePath = '.ai\install-hooks.ps1';                     PreserveIfExists = $false },
+    @{ RelativePath = '.ai\ui\package.json';                       PreserveIfExists = $false },
+    @{ RelativePath = '.ai\ui\ui.config.json';                     PreserveIfExists = $true  },
+    @{ RelativePath = '.ai\ui\.stylelintrc.json';                  PreserveIfExists = $true  },
+    @{ RelativePath = '.ai\ui\.gitignore';                         PreserveIfExists = $false },
+    @{ RelativePath = '.ai\ui\common.ps1';                         PreserveIfExists = $false },
+    @{ RelativePath = '.ai\ui\setup-ui.ps1';                       PreserveIfExists = $false },
+    @{ RelativePath = '.ai\ui\capture-reference.ps1';              PreserveIfExists = $false },
+    @{ RelativePath = '.ai\ui\capture-reference.mjs';              PreserveIfExists = $false },
+    @{ RelativePath = '.ai\ui\verify-ui.ps1';                      PreserveIfExists = $false },
+    @{ RelativePath = '.ai\ui\verify-ui.mjs';                      PreserveIfExists = $false },
+    @{ RelativePath = '.ai\ui\ui-loop.ps1';                        PreserveIfExists = $false },
+    @{ RelativePath = '.ai\ui\ui-bakeoff.ps1';                     PreserveIfExists = $false },
+    @{ RelativePath = '.ai\ui\build-escalation.ps1';               PreserveIfExists = $false },
+    @{ RelativePath = '.ai\ui\lib\common.mjs';                     PreserveIfExists = $false },
+    @{ RelativePath = '.ai\ui\lib\assets.mjs';                     PreserveIfExists = $false },
+    @{ RelativePath = '.ai\ui\lib\compare.mjs';                    PreserveIfExists = $false },
+    @{ RelativePath = '.ai\ui\lib\pixels.mjs';                     PreserveIfExists = $false },
+    @{ RelativePath = '.ai\slices\slice-template.md';              PreserveIfExists = $false },
+    @{ RelativePath = '.ai\slices\slice-ui-template.md';           PreserveIfExists = $false }
 )
 
 foreach ($entry in $filesToDeploy) {
@@ -111,6 +143,19 @@ foreach ($entry in $filesToDeploy) {
     if ($PSCmdlet.ShouldProcess($dstPath, "Copy template '$relPath'")) {
         Copy-Item -Path $srcPath -Destination $dstPath -Force
         $copiedFiles.Add($relPath)
+    }
+}
+
+# 2b. Keep generated/working files out of git in the target repo (idempotent)
+$ignorePath = Join-Path -Path $resolvedTarget -ChildPath '.gitignore'
+$ignoreMarker = '# ZeroCool AI Coding Pipeline (generated files)'
+$ignoreBlock = @($ignoreMarker, '.ai/last-ui-diff.txt', '.ai/last-error.txt', '.ai/escalation.md', '.ai/out/', '.ai/repo-map.md')
+$existingIgnore = if (Test-Path -Path $ignorePath -PathType Leaf) { [System.IO.File]::ReadAllText($ignorePath) } else { '' }
+if ($existingIgnore -notmatch [regex]::Escape($ignoreMarker)) {
+    if ($PSCmdlet.ShouldProcess($ignorePath, 'Append pipeline ignore rules')) {
+        $prefix = if ($existingIgnore -and -not $existingIgnore.EndsWith("`n")) { "`r`n" } else { '' }
+        [System.IO.File]::AppendAllText($ignorePath, $prefix + "`r`n" + ($ignoreBlock -join "`r`n") + "`r`n", (New-Object System.Text.UTF8Encoding($false)))
+        $copiedFiles.Add('.gitignore (pipeline rules appended)')
     }
 }
 

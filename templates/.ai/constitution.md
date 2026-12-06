@@ -1,6 +1,6 @@
 # Project Constitution
 
-> Keep under 300 tokens. Loaded into every local Ollama prompt.
+> Keep under ~500 tokens (currently ~480). Loaded into every local Ollama prompt.
 
 ## Stack & Targets
 - **.NET**: .NET 10+ (LTS only), C# (`<Nullable>enable</Nullable>`, `-warnaserror`).
@@ -13,8 +13,9 @@
 - **Entry Point**: Explicit `public class Program` + `static void Main(string[] args)`. **No top-level statements.**
 - **Boundaries**: Vertical slices (`Features/<Feature>/<Action>/`). Razor injects `I*Service` only—never direct DB or platform APIs.
 - **Safety**: Parameterized queries; propagate `CancellationToken`; never swallow exceptions or block async calls.
+- **UI Fidelity**: UI slices match the production-site reference and are verified by `.ai/ui/verify-ui.ps1`, not tests. Copy `expected` values literally; no inline styles.
 
 ## Token & Handoff Rules
-- **Local Cap**: Ollama `num_ctx: 8192` (`qwen2.5-coder:7b` gen; `qwen3.5:9b` fixes & Pass-1 review).
-- **Context**: Pass only this file, active `slice-XX.md`, target files, and failing output. Never dump the repo.
+- **Local Cap**: Ollama `num_ctx: 8192` total (routing in `.ai/models.json`).
+- **Context**: Only this file, active slice, target files, failing output/UI diff, `.ai/lessons.md`. Never dump the repo.
 - **Gate**: Max 2 local fix retries -> escalate to Gemini. `dotnet build -warnaserror` + `dotnet test` -> Pass-1 local -> Pass-2 Gemini `git diff --staged`.

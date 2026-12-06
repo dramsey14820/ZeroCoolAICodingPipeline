@@ -1,0 +1,20 @@
+@font-face{font-family:Inter;font-weight:400;font-style:normal;src:url(/fonts/inter-400.woff2) format("woff2")}
+:root{--color-brand:#4f46e5;--color-text:#1f2937;--color-muted:#6b7280;--space-4:16px;--space-6:24px;--radius:12px;--max:1100px}
+*,*::before,*::after{box-sizing:border-box}
+body[data-astro-cid-abc123]{margin:0;font-family:Inter,Arial,sans-serif;color:var(--color-text);line-height:1.6;font-size:16px;background:#fff}
+.site-header[data-astro-cid-abc123]{display:flex;justify-content:space-between;align-items:center;padding:16px 24px;border-bottom:1px solid #e5e7eb}
+.logo[data-astro-cid-abc123]{font-weight:700;font-size:20px;color:var(--color-brand);text-decoration:none}
+.nav[data-astro-cid-abc123] a[data-astro-cid-abc123]{margin-left:24px;color:var(--color-text);text-decoration:none}
+.hero[data-astro-cid-abc123]{padding:96px 24px 64px;text-align:center;background:#f5f3ff}
+.hero[data-astro-cid-abc123] h1[data-astro-cid-abc123]{font-size:48px;line-height:1.1;margin:0 0 24px;font-weight:800}
+.hero[data-astro-cid-abc123] p[data-astro-cid-abc123]{font-size:20px;color:var(--color-muted);max-width:640px;margin:0 auto 32px}
+.btn[data-astro-cid-abc123]{display:inline-block;padding:12px 28px;background:var(--color-brand);color:#fff;border-radius:8px;text-decoration:none;font-weight:600}
+.btn[data-astro-cid-abc123]:hover{background:#3730a3}
+.features[data-astro-cid-abc123]{max-width:var(--max);margin:0 auto;padding:64px 24px;display:grid;grid-template-columns:repeat(3,1fr);gap:24px}
+.card[data-astro-cid-abc123]{padding:24px;border:1px solid #e5e7eb;border-radius:var(--radius);box-shadow:0 1px 3px rgba(0,0,0,.1)}
+.card[data-astro-cid-abc123] h3[data-astro-cid-abc123]{margin:0 0 8px;font-size:20px}
+.card[data-astro-cid-abc123] p[data-astro-cid-abc123]{margin:0;color:var(--color-muted)}
+.site-footer[data-astro-cid-abc123]{padding:32px 24px;text-align:center;background:#111827;color:#9ca3af;font-size:14px}
+.site-footer[data-astro-cid-abc123] p[data-astro-cid-abc123]{margin:0}
+@media (max-width:768px){.features[data-astro-cid-abc123]{grid-template-columns:1fr}.hero[data-astro-cid-abc123] h1[data-astro-cid-abc123]{font-size:34px}.hero[data-astro-cid-abc123]{padding:64px 16px 40px}.nav[data-astro-cid-abc123] a[data-astro-cid-abc123]{margin-left:12px}}
+

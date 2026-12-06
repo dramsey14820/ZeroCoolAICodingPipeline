@@ -2,7 +2,7 @@
 
 This document describes the complete workflow for building **.NET 10+ (LTS)** applications (Shared RCL + Blazor Server + .NET MAUI Blazor Hybrid for Windows/WiX & Android) using the **ZeroCool AI Coding Pipeline**.
 
-The pipeline pairs **Gemini (High/Medium)** for architecture, slicing, escalation, and final security/design audits with **local Ollama models** (`qwen2.5-coder:7b` and `qwen3.5:9b`) for fast, zero-cost TDD generation, error patching, and Pass-1 diff reviews.
+The pipeline pairs **Gemini (High/Medium)** for architecture, slicing, escalation, and final security/design audits with **local Ollama models** (`qwen2.5-coder:7b`, `qwen3.5:9b`, plus `gemma4:e4b` as a second reviewer and `qwen3.5:4b` as a cheap helper) for zero-cost TDD generation, error patching, UI-fidelity repair loops, and Pass-1 diff reviews. UI work (matching a production reference site) runs on a separate **UI-fidelity track** (see below) whose loop uses no frontier tokens.
 
 ---
 
@@ -41,34 +41,72 @@ flowchart TD
 
 ---
 
+## UI-Fidelity Track (slices with `Type: UI`)
+
+Logic slices follow Stages 1–6 above. UI slices that must match a **production reference site** (no framework source needed) use a deterministic visual gate instead of xUnit/bUnit:
+
+```mermaid
+flowchart TD
+    U0["U0: Capture reference (script, 0 tokens)\n.ai/ui/capture-reference.ps1"] --> U1["U1: Design system (one T2 call)\nTokens, fonts, app.css, inventory"]
+    U1 --> U2["U2: UI slice spec\nslice-ui-template.md (route, blocks, files)"]
+    U2 --> Loop["U3/U4: .ai/ui/ui-loop.ps1 (local models, 0 frontier tokens)"]
+    Loop --> Gate{"verify-ui.ps1\nbuild + stylelint + style/box/pixel diff\n+ regression lock"}
+    Gate -- "score improved" --> Keep["Keep + git checkpoint\n(ui/slice branch)"]
+    Gate -- "worse" --> Revert["Auto-revert snapshot,\nremember why"]
+    Keep --> Loop
+    Revert --> Loop
+    Gate -- "PASS" --> Lock["Lock passing elements\nPass-1 review (Review + Review2)"]
+    Gate -- "stalled / max iterations" --> Esc["Escalation packet\n.ai/escalation.md -> fresh T2 chat,\ndiff-only answer + LESSON line"]
+    Esc --> Gate
+    Lock --> Commit["Commit / squash, update lessons.md"]
+```
+
+- **Gate** report (`.ai/last-ui-diff.txt`, ~70 lines): root-cause-first divergences with `expected` (reference) vs `actual` (app), cascade suppressed, per-viewport (mobile/tablet/desktop), pixel bands, hover/focus states, a11y/runtime advisory.
+- **Loop** safety: works on branch `ui/<slice>`, the model may only write the slice's target files, each attempt is snapshotted and reverted unless the score improves, stops after 3 non-improving attempts.
+- **Frontier-token policy**: one T2 call for U1, at most one T2 escalation per UI slice, one T1 per milestone; frontier models never read screenshots or raw CSS dumps.
+- **Setup**: `.\.ai\ui\setup-ui.ps1` once; configure `.ai/ui/ui.config.json`; details in `.agents/skills/ui-fidelity/SKILL.md`.
+
+---
+
 ## Hardware & Model Routing
 
 - **Local Ollama Endpoint**: `http://localhost:11434` (RTX 4060 8 GB VRAM, 16 GB RAM)
-- **Strict Local Context Ceiling**: `num_ctx: 8192` tokens per local Ollama session
+- **Strict Local Context Ceiling**: `num_ctx: 8192` tokens total (prompt + output) per local Ollama session, configurable per stage in `.ai/models.json`; the runner reserves output tokens, auto-trims optional context, and detects silent truncation
+- **Thinking disabled for patch/review stages** (`think: false` in `.ai/models.json` for `qwen3.5:9b`, `qwen3.5:4b`, and `gemma4:e4b`) so reasoning tokens don't consume the 8k window or stall reviews
 
-| Stage | Purpose | Model | Helper / Skill | Exit Gate |
-| :--- | :--- | :--- | :--- | :--- |
-| **0** | Bootstrap target repo with rules, skills, constitution & runner | Local CLI | `deploy-pipeline.ps1` | `.agents/` & `.ai/` deployed |
-| **1** | Capture goals, user flows, Web/Windows/Android needs, non-goals | **Gemini (High/Medium)** | `pipeline-guide` | `.ai/requirements.md` approved |
-| **2** | Break work into vertical slices (contracts, SQL, 3–6 Gherkin scenarios) | **Gemini (High/Medium)** | `pipeline-guide` | `.ai/slices/slice-XX.md` marked `Ready` |
-| **3** | Generate failing `xUnit` / `FluentAssertions` / `NSubstitute` / `bUnit` tests | **Ollama `qwen2.5-coder:7b`** | `.ai/run-stage.ps1 -Stage Tests` | Tests fail for expected reason (Red) |
-| **4** | Implement production code strictly within slice target files | **Ollama `qwen2.5-coder:7b`** | `.ai/run-stage.ps1 -Stage Implement` | Target files implemented (Green) |
-| **5** | Build, test & patch errors (capped at **2 local retries** -> escalate) | **CLI + `qwen3.5:9b`** *(-> Gemini)* | `.ai/run-stage.ps1 -Stage Fix` | `dotnet build -warnaserror` & `dotnet test` green |
-| **6** | Two-tier code review on `git diff --staged` & commit | **`qwen3.5:9b` -> Gemini** | `.ai/run-stage.ps1 -Stage Review` | Pass-1 & Pass-2 approved -> `git commit` |
+| Stage | Track | Purpose | Model | Helper / Skill | Exit Gate |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **0** | Both | Bootstrap repo + one-time UI tooling setup | Local CLI | `deploy-pipeline.ps1`, `.ai/ui/setup-ui.ps1` | `.agents/`, `.ai/`, Playwright & stylelint ready |
+| **1** | Logic | Capture goals, user flows, Web/Windows/Android needs, non-goals | **Frontier (T2)** | `pipeline-guide` | `.ai/requirements.md` approved |
+| **2** | Logic | Break work into vertical slices (contracts, SQL, 3–6 Gherkin scenarios) | **Frontier (T2)** | `pipeline-guide` | `.ai/slices/slice-XX.md` marked `Ready` |
+| **3** | Logic | Generate failing `xUnit` / `FluentAssertions` / `NSubstitute` / `bUnit` tests | **Ollama `qwen2.5-coder:7b`** | `.ai/run-stage.ps1 -Stage Tests -Apply` | Tests fail for expected reason (Red) |
+| **4** | Logic | Implement production code strictly within slice target files | **Ollama `qwen2.5-coder:7b`** | `.ai/run-stage.ps1 -Stage Implement -Apply` | Target files implemented (Green) |
+| **5** | Logic | Build, test & patch errors (capped at **2 local retries** -> escalate) | **CLI + `qwen3.5:9b`** *(-> T2)* | `.ai/verify-slice.ps1`, `.ai/run-stage.ps1 -Stage Fix -Apply` | `dotnet build -warnaserror` & `dotnet test` green |
+| **6** | Both | Two-tier code review on `git diff --staged` & commit | **`qwen3.5:9b` + `gemma4:e4b` -> T2/T1** | `.ai/run-stage.ps1 -Stage Review` / `Review2` | Pass-1 (+ Pass-2 if High risk) approved -> `git commit` |
+| **U0** | UI | Capture live production reference (DOM, computed styles, tokens, fonts) | Local CLI (0 tokens) | `.ai/ui/capture-reference.ps1` / `ui-reference-capture` | `.ai/ui/reference/manifest.json` + `outline.md` |
+| **U1** | UI | One-time design-system synthesis (`app.css`, component inventory) | **Frontier (T2 vision)** | `ui-fidelity` | Base `app.css` & tokens committed |
+| **U2** | UI | Scope UI slice (route, block numbers from `outline.md`, target files) | **Frontier (T2/T3)** | `.ai/slices/slice-ui-template.md` | `.ai/slices/slice-XX.md` (`Type: UI`) `Ready` |
+| **U3/U4** | UI | Automated implement/repair loop with auto-revert & regression lock | **`qwen2.5-coder:7b` / `qwen3.5:9b`** | `.ai/ui/ui-loop.ps1` / `ui-fidelity` | `.ai/ui/verify-ui.ps1` PASS (score 0) & baseline locked |
+| **Esc** | UI | Minimal escalation packet on stall (crops + diff-only answer + lesson) | **Frontier (T2, then T1 once)** | `.ai/ui/build-escalation.ps1` / `escalation-brief` | Gate green + `.ai/lessons.md` updated |
+| **Aux** | Both | Summarize long logs/attempts; benchmark local models | **`qwen3.5:4b`** / local | `run-stage.ps1 -Stage Summarize`, `ui-bakeoff.ps1` | Compact summary / `.ai/ui/out/bakeoff.csv` |
 
 ---
 
 ## Stage-by-Stage Details
 
-### Stage 0 — Bootstrap & Deploy
+### Stage 0 — Bootstrap, Deploy & Setup
 Deploy the reusable pipeline templates into any new or existing target repository:
 ```powershell
 cd C:\_GIT\ZeroCoolAICodingPipeline
 .\deploy-pipeline.ps1 -TargetRepoPath "C:\_GIT\MyNewApp"
+
+cd C:\_GIT\MyNewApp
+.\.ai\ui\setup-ui.ps1 -OllamaTuning -PullModels   # one-time Playwright/stylelint + optional Ollama tuning
+.\.ai\install-hooks.ps1 -Ui                       # optional git pre-commit gate
 ```
-- Creates `.agents\rules`, `.agents\skills\feature-slice`, `.agents\skills\pipeline-guide`, and `.ai\slices`.
-- Copies `AGENTS.md`, rules, skills, `constitution.md`, `run-stage.ps1`, and `slice-template.md`.
-- Re-running later safely updates templates while preserving `.ai\constitution.md` (unless `-Force` is passed) and never overwriting numbered slices (`slice-01.md`+).
+- Creates `.agents\rules`, `.agents\skills\*` (7 skills), `.ai\slices`, and `.ai\ui\lib`.
+- Copies `AGENTS.md`, `Directory.Build.props`, `.editorconfig`, rules, skills, `constitution.md`, `lessons.md`, `models.json`, `run-stage.ps1`, `verify-slice.ps1`, `install-hooks.ps1`, UI tooling, and both slice templates (`slice-template.md` and `slice-ui-template.md`), and appends pipeline ignore rules to `.gitignore`.
+- Re-running later safely updates rules, skills, and scripts while preserving `Directory.Build.props`, `.editorconfig`, `.ai\constitution.md`, `.ai\lessons.md`, `.ai\models.json`, `.ai\ui\ui.config.json`, and `.ai\ui\.stylelintrc.json` (unless `-Force` is passed) and **never** overwriting numbered slices (`slice-01.md`+).
 
 ### Stage 1 — Business Requirements Brief *(Gemini)*
 Open the target repository and say **"Start the pipeline"** (triggers `pipeline-guide`). Gemini interviews you with focused questions and writes `.ai/requirements.md` covering users, primary flows, Web/Desktop/Android nuances, data entities, and v1 non-goals.
@@ -106,16 +144,36 @@ Runs `dotnet build -warnaserror` and `dotnet test` (pass `-FormatCheck` to also 
    ```powershell
    git add <slice-files>
    ```
-2. **Pass-1 Local Diff Review (`qwen3.5:9b`)**:
+2. **Pass-1 Local Diff Review (`qwen3.5:9b` + optional second-family `gemma4:e4b`)**:
    ```powershell
-   .\.ai\run-stage.ps1 -Stage Review -SlicePath .ai\slices\slice-01.md -IncludeUiRules
+   .\.ai\run-stage.ps1 -Stage Review  -SlicePath .ai\slices\slice-01.md -IncludeUiRules
+   .\.ai\run-stage.ps1 -Stage Review2 -SlicePath .ai\slices\slice-01.md -IncludeUiRules
    ```
-   Catches missed Gherkin scenarios, rule violations (top-level statements, missing `CancellationToken`, MSIX-only APIs, unparameterized SQL), and obvious defects. Fix any issues and re-run `dotnet build -warnaserror` + `dotnet test`.
-3. **Pass-2 Architectural & Security Audit *(Gemini High/Medium — Risk-Gated)***:
-   - **`Risk: High`** *(auth, SQL/data, new `I*Service` contracts, MAUI/WiX host, external HTTP, or Stage 5 escalation)*: Review filtered `git diff --staged` with Gemini before committing.
-   - **`Risk: Low`** *(CSS/layout tweaks, copy, or established CRUD)*: Pass-1 local review + green `Directory.Build.props` analyzers & tests is sufficient.
+   Emits structured `FINDING|Severity|...` lines (exits `1` on any `High` finding, `2` if inconclusive, `0` on `PASS`). Catches missed Gherkin scenarios, rule violations (top-level statements, missing `CancellationToken`, MSIX-only APIs, unparameterized SQL), and obvious defects. Fix any issues and re-run `dotnet build -warnaserror` + `dotnet test`.
+3. **Pass-2 Architectural & Security Audit *(Frontier T2/T1 — Risk-Gated)***:
+   - **`Risk: High`** *(auth, SQL/data, new `I*Service` contracts, MAUI/WiX host, external HTTP, or Stage 5 escalation)*: Review filtered `git diff --staged` with a frontier model before committing.
+   - **`Risk: Low`** *(established CRUD, copy changes, or UI slices that passed `verify-ui.ps1`)*: Pass-1 local review + green deterministic gate is sufficient.
 4. **Commit, Refresh Repo Map & Reset Context**:
-   Mark `slice-XX.md` as `Status: Done`, commit (`git commit -m "feat(slice-XX): <summary>"`), run `.\.ai\update-repo-map.ps1` to keep `.ai\repo-map.md` current for the next Stage 2 spec, and start a fresh Gemini chat for the next slice.
+   Mark `slice-XX.md` as `Status: Done`, commit (`git commit -m "feat(slice-XX): <summary>"`), run `.\.ai\update-repo-map.ps1` to keep `.ai\repo-map.md` current for the next Stage 2 spec, and start a fresh frontier chat for the next slice.
+
+### Stages U0–U4 — UI-Fidelity Track Details *(Slices with `Type: UI`)*
+1. **Stage U0 — Capture Production Reference** *(0 LLM tokens)*:
+   Edit `.ai\ui\ui.config.json` (`referenceUrl`, `appUrl`, `app.start`) and run:
+   ```powershell
+   .\.ai\ui\capture-reference.ps1 -FontsOut src\MyApp.Shared.UI\wwwroot\fonts -CssOut src\MyApp.Shared.UI\wwwroot\css
+   ```
+   Captures screenshots, computed styles, boxes, hover/focus states, tokens, and fonts strictly from the running production site (no Astro source needed).
+2. **Stage U1 — One-Time Design-System Synthesis** *(one T2 vision call)*:
+   Feed the captured key-page screenshots + `tokens.css` + `fonts.css` + `outline.md` once to build `wwwroot/css/app.css` and `.ai/ui/component-inventory.md`.
+3. **Stage U2 — UI Slice Spec**:
+   Author `.ai\slices\slice-XX.md` from `.ai\slices\slice-ui-template.md`, specifying route(s), block numbers from `outline.md`, and exact target `.razor` / `.razor.css` files.
+4. **Stages U3 & U4 — Automated Local Loop** *(0 frontier tokens)*:
+   ```powershell
+   .\.ai\ui\ui-loop.ps1 -SlicePath .ai\slices\slice-XX.md -Routes / -Scope 2
+   ```
+   Runs `verify-ui.ps1` → `run-stage.ps1 -Stage UiFix -Apply` → `verify-ui.ps1` on safety branch `ui/slice-XX`, keeps only strict score improvements, auto-reverts regressions, locks passing elements on `PASS`, and writes `.ai\escalation.md` on stall (budget: 1 T2 call per UI slice, 1 T1 call per milestone; append the returned `LESSON:` line to `.ai\lessons.md`).
+5. **Merge & Review**:
+   Squash-merge `ui/slice-XX`, run `Review` / `Review2`, commit, and refresh `.ai\repo-map.md`.
 
 ---
 
@@ -125,14 +183,15 @@ To keep local inference fast and accurate on 8 GB VRAM, `.ai/run-stage.ps1` enfo
 
 | Always Included (Minimal Payload) | Never Included |
 | :--- | :--- |
-| `.ai/constitution.md` (< 300 tokens) | Full-repository dumps |
+| `.ai/constitution.md` (~500 tokens) + `.ai/lessons.md` (capped) | Full-repository dumps |
 | Active `.ai/slices/slice-XX.md` | Unrelated slices or historical diffs |
 | `.agents/rules/blazor-maui-ui.md` *(only with `-IncludeUiRules`)* | `bin/`, `obj/`, lockfiles |
 | `.agents/rules/wix-maui-packaging.md` *(only with `-IncludeWixRules`)* | Verbose MSBuild diagnostic logs |
 | Explicit `-TargetFiles` for the slice | Unstaged or unrelated changes |
-| Concise `-ErrorLog` *(Stage 5)* or `git diff --staged` *(Stage 6)* | — |
+| Concise `-ErrorLog` *(Stage 5)*, `.ai/last-ui-diff.txt` *(UI track)*, or `git diff --staged` *(Stage 6)* | Full-page screenshots or raw `site.css` dumps |
+| `.agents/skills/css-debug-playbook/SKILL.md` + `tokens.css` *(UI stages; auto-dropped first if over budget)* | Unrelated UI routes or historical attempt logs |
 
-Use `-DryRun` on `.ai/run-stage.ps1` at any time to preview the estimated input token count before calling Ollama.
+Use `-DryRun` on `.ai/run-stage.ps1` at any time to preview the estimated input token count and any auto-trimmed optional sections before calling Ollama. Every call appends token usage and timing to `.ai/ledger.csv` and flags silent truncation (`exit 4`) if `prompt_eval_count` approaches `num_ctx`. Use `-Apply` with `-AllowedPaths` / `-TargetFiles` to write generated files directly without printing full files into frontier chat context.
 
 ---
 
