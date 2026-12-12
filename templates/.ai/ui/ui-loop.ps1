@@ -158,12 +158,13 @@ while (-not $passed -and $iter -lt $MaxIterations) {
 
     Write-Host "`nIteration $iter/$MaxIterations - $stage (best score so far: $best)" -ForegroundColor Cyan
     $rp = @{
-        Stage        = $stage
-        SlicePath    = $SlicePath
-        AllowedPaths = $allowed
-        UiDiff       = '.ai\last-ui-diff.txt'
-        Apply        = $true
-        OutputPath   = (Join-Path $iterDir 'model-output.md')
+        Stage          = $stage
+        SlicePath      = $SlicePath
+        AllowedPaths   = $allowed
+        UiDiff         = '.ai\last-ui-diff.txt'
+        Apply          = $true
+        NonInteractive = $true
+        OutputPath     = (Join-Path $iterDir 'model-output.md')
     }
     if ($existingTargets.Count) { $rp['TargetFiles'] = $existingTargets }
     if ((Test-Path $attemptNote) -and $stage -eq 'UiFix') { $rp['PreviousAttempt'] = $attemptNote }

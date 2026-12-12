@@ -11,11 +11,11 @@
 
 ## Hard Constraints
 - **Entry Point**: Explicit `public class Program` + `static void Main(string[] args)`. **No top-level statements.**
-- **Boundaries**: Vertical slices (`Features/<Feature>/<Action>/`). Razor injects `I*Service` only—never direct DB or platform APIs.
-- **Safety**: Parameterized queries; propagate `CancellationToken`; never swallow exceptions or block async calls.
-- **UI Fidelity *(when reference website enabled)***: When `.ai/ui/ui.config.json` has `enabled: true`, UI slices match the reference site via `.ai/ui/verify-ui.ps1` (`expected` values copied literally; no inline styles). Without a reference site, skip visual comparison and verify via `bUnit`.
+- **Boundaries**: Vertical slices (`Features/<Feature>/<Action>/`). Razor injects `I*Service` only—never DB or platform APIs.
+- **Safety**: Parameterized SQL; propagate `CancellationToken`; never swallow exceptions or block async calls.
+- **UI Fidelity**: When `.ai/ui/ui.config.json` has `enabled: true`, match reference via `.ai/ui/verify-ui.ps1` (literal `expected` values; no inline styles). Otherwise verify via `bUnit`.
 
 ## Token & Handoff Rules
-- **Local Cap**: Ollama `num_ctx: 8192` total (routing in `.ai/models.json`).
-- **Context**: Only this file, active slice, target files, failing output/UI diff, `.ai/lessons.md`. Never dump the repo.
-- **Gate**: Max 2 local fix retries -> escalate to Gemini. `dotnet build -warnaserror` + `dotnet test` -> Pass-1 local -> Pass-2 Gemini `git diff --staged`.
+- **Local Cap**: `num_ctx: 8192` default (`Tests` `8192`; `16384` UI Implement/Review; routing/fallbacks in `.ai/models.json`).
+- **Context**: Only this file, active slice, target files, error/visual diff, `.ai/lessons.md`. Never dump the repo.
+- **Gate**: `verify-slice.ps1` (build `-warnaserror` + test + CSS checks + UI visual gate) -> max 2 logic / 3 UI retries + 1 Expert Fix -> frontier. Pass-1 local -> Pass-2 frontier (Logic: Gemini; UI: Claude Opus 5.5).

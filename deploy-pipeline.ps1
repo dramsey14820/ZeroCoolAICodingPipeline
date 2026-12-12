@@ -76,6 +76,9 @@ $directoriesToCreate = @(
     '.agents\skills\ui-reference-capture',
     '.agents\skills\escalation-brief',
     '.agents\skills\lessons-learned',
+    '.agents\skills\style-extraction',
+    '.agents\skills\visual-verify',
+    '.agents\skills\ui-fix',
     '.ai\slices',
     '.ai\ui\lib'
 )
@@ -112,11 +115,15 @@ $filesToDeploy = @(
     @{ RelativePath = '.agents\skills\ui-reference-capture\SKILL.md'; PreserveIfExists = $false },
     @{ RelativePath = '.agents\skills\escalation-brief\SKILL.md';  PreserveIfExists = $false },
     @{ RelativePath = '.agents\skills\lessons-learned\SKILL.md';   PreserveIfExists = $false },
+    @{ RelativePath = '.agents\skills\style-extraction\SKILL.md';  PreserveIfExists = $false },
+    @{ RelativePath = '.agents\skills\visual-verify\SKILL.md';      PreserveIfExists = $false },
+    @{ RelativePath = '.agents\skills\ui-fix\SKILL.md';             PreserveIfExists = $false },
     @{ RelativePath = '.ai\constitution.md';                       PreserveIfExists = $true  },
     @{ RelativePath = '.ai\lessons.md';                            PreserveIfExists = $true  },
     @{ RelativePath = '.ai\models.json';                           PreserveIfExists = $true  },
     @{ RelativePath = '.ai\golden-slice-example.md';               PreserveIfExists = $false },
     @{ RelativePath = '.ai\run-stage.ps1';                         PreserveIfExists = $false },
+    @{ RelativePath = '.ai\check-memory.ps1';                      PreserveIfExists = $false },
     @{ RelativePath = '.ai\verify-slice.ps1';                      PreserveIfExists = $false },
     @{ RelativePath = '.ai\update-repo-map.ps1';                   PreserveIfExists = $false },
     @{ RelativePath = '.ai\install-hooks.ps1';                     PreserveIfExists = $false },
@@ -171,13 +178,22 @@ foreach ($entry in $filesToDeploy) {
 # 2b. Keep generated/working files out of git in the target repo (idempotent)
 $ignorePath = Join-Path -Path $resolvedTarget -ChildPath '.gitignore'
 $ignoreMarker = '# ZeroCool AI Coding Pipeline (generated files)'
-$ignoreBlock = @($ignoreMarker, '.ai/last-ui-diff.txt', '.ai/last-error.txt', '.ai/escalation.md', '.ai/out/', '.ai/repo-map.md')
+$ignoreBlock = @($ignoreMarker, '.ai/last-ui-diff.txt', '.ai/last-visual-diff.txt', '.ai/last-error.txt', '.ai/escalation.md', '.ai/out/', '.ai/repo-map.md')
 $existingIgnore = if (Test-Path -Path $ignorePath -PathType Leaf) { [System.IO.File]::ReadAllText($ignorePath) } else { '' }
 if ($existingIgnore -notmatch [regex]::Escape($ignoreMarker)) {
     if ($PSCmdlet.ShouldProcess($ignorePath, 'Append pipeline ignore rules')) {
         $prefix = if ($existingIgnore -and -not $existingIgnore.EndsWith("`n")) { "`r`n" } else { '' }
         [System.IO.File]::AppendAllText($ignorePath, $prefix + "`r`n" + ($ignoreBlock -join "`r`n") + "`r`n", (New-Object System.Text.UTF8Encoding($false)))
         $copiedFiles.Add('.gitignore (pipeline rules appended)')
+    }
+} else {
+    # block already present (older deploy): append only the rules that are new in this version
+    $have = @($existingIgnore -split "`r?`n" | ForEach-Object { $_.Trim() })
+    $missing = @($ignoreBlock | Where-Object { $_ -ne $ignoreMarker -and $have -notcontains $_ })
+    if ($missing.Count -gt 0 -and $PSCmdlet.ShouldProcess($ignorePath, 'Append new pipeline ignore rules')) {
+        $prefix = if ($existingIgnore -and -not $existingIgnore.EndsWith("`n")) { "`r`n" } else { '' }
+        [System.IO.File]::AppendAllText($ignorePath, $prefix + ($missing -join "`r`n") + "`r`n", (New-Object System.Text.UTF8Encoding($false)))
+        $copiedFiles.Add(".gitignore (new rules appended: $($missing -join ', '))")
     }
 }
 
@@ -206,6 +222,15 @@ $existingSlices = Get-ChildItem -Path (Join-Path -Path $resolvedTarget -ChildPat
 if ($existingSlices) {
     Write-Host "Preserved numbered slices:" -ForegroundColor DarkGray
     foreach ($slice in $existingSlices) { Write-Host "  - .ai\slices\$($slice.Name)" }
+}
+
+# 3b. v3 notice: models.json is preserved on re-deploy, so a pre-v3 file has no fallback chains / UI overrides
+$deployedModels = Join-Path -Path $resolvedTarget -ChildPath '.ai\models.json'
+if ((Test-Path -Path $deployedModels -PathType Leaf) -and -not $WhatIfPreference) {
+    $mtxt = [System.IO.File]::ReadAllText($deployedModels)
+    if ($mtxt -notmatch '"fallbacks"') {
+        Write-Warning "Preserved .ai\models.json predates v3 (no fallback chains, no UI num_ctx override, no Review3/CropCheck). Re-run with -Force to take the v3 routing (your old file is NOT backed up), or merge by hand from templates\.ai\models.json."
+    }
 }
 
 # 4. Configure optional reference website for UI reverse-engineering (only enabled when accessible)
