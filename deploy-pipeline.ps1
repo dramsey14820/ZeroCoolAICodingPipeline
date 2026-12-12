@@ -24,8 +24,16 @@
 .PARAMETER RunUiSetup
     Automatically runs .ai\ui\setup-ui.ps1 when an accessible ReferenceUrl is configured.
 
+.PARAMETER UpdateModels
+    Upgrades an existing .ai\models.json to the latest v3 routing (fallback chains, UI 16K overrides,
+    Review3, CropCheck) without overwriting other preserved files like constitution.md or ui.config.json.
+    Saves a backup of the previous file to .ai\models.json.bak before replacing.
+
 .EXAMPLE
     .\deploy-pipeline.ps1 -TargetRepoPath "C:\_GIT\MyDotNetApp"
+
+.EXAMPLE
+    .\deploy-pipeline.ps1 -TargetRepoPath "C:\_GIT\MyDotNetApp" -UpdateModels
 
 .EXAMPLE
     .\deploy-pipeline.ps1 -TargetRepoPath "C:\_GIT\MyDotNetApp" -ReferenceUrl "https://example.com" -RunUiSetup
@@ -49,7 +57,10 @@ param(
     [switch]$NoReferenceSite,
 
     [Parameter(Mandatory = $false)]
-    [switch]$RunUiSetup
+    [switch]$RunUiSetup,
+
+    [Parameter(Mandatory = $false)]
+    [switch]$UpdateModels
 )
 
 Set-StrictMode -Version Latest
@@ -165,6 +176,15 @@ foreach ($entry in $filesToDeploy) {
     }
 
     if ($entry.PreserveIfExists -and -not $Force -and (Test-Path -Path $dstPath -PathType Leaf)) {
+        if ($relPath -eq '.ai\models.json' -and $UpdateModels) {
+            $backupPath = "$dstPath.bak"
+            if ($PSCmdlet.ShouldProcess($dstPath, "Backup existing models.json to '$backupPath' and update to v3")) {
+                Copy-Item -Path $dstPath -Destination $backupPath -Force
+                Copy-Item -Path $srcPath -Destination $dstPath -Force
+                $copiedFiles.Add('.ai\models.json (upgraded via -UpdateModels; previous saved to .ai\models.json.bak)')
+            }
+            continue
+        }
         $skippedFiles.Add("$relPath (already exists; use -Force to overwrite)")
         continue
     }
@@ -229,7 +249,20 @@ $deployedModels = Join-Path -Path $resolvedTarget -ChildPath '.ai\models.json'
 if ((Test-Path -Path $deployedModels -PathType Leaf) -and -not $WhatIfPreference) {
     $mtxt = [System.IO.File]::ReadAllText($deployedModels)
     if ($mtxt -notmatch '"fallbacks"') {
-        Write-Warning "Preserved .ai\models.json predates v3 (no fallback chains, no UI num_ctx override, no Review3/CropCheck). Re-run with -Force to take the v3 routing (your old file is NOT backed up), or merge by hand from templates\.ai\models.json."
+        Write-Warning "Preserved .ai\models.json predates v3 (no fallback chains, no UI num_ctx override, no Review3/CropCheck)."
+        if ([Environment]::UserInteractive -and -not [Console]::IsInputRedirected) {
+            $ans = Read-Host 'Upgrade .ai\models.json to v3 now? (Your current file will be backed up to .ai\models.json.bak; other configs stay untouched) [y/N]'
+            if ($ans -match '^\s*[yY]') {
+                $srcModels = Join-Path -Path $templatesRoot -ChildPath '.ai\models.json'
+                Copy-Item -Path $deployedModels -Destination "$deployedModels.bak" -Force
+                Copy-Item -Path $srcModels -Destination $deployedModels -Force
+                Write-Host "  Upgraded .ai\models.json to v3 (backup saved to .ai\models.json.bak)." -ForegroundColor Green
+            } else {
+                Write-Host "  Kept existing .ai\models.json. Re-run with -UpdateModels anytime to upgrade it." -ForegroundColor DarkGray
+            }
+        } else {
+            Write-Host "  Re-run with -UpdateModels to upgrade .ai\models.json (backs up to .ai\models.json.bak; preserves constitution.md and ui.config.json)." -ForegroundColor Yellow
+        }
     }
 }
 

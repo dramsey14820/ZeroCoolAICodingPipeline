@@ -98,8 +98,9 @@ Re-run `deploy-pipeline.ps1` against the existing repo at any time to pull the l
 
 ```powershell
 cd C:\_GIT\ZeroCoolAICodingPipeline
-.\deploy-pipeline.ps1 -TargetRepoPath "C:\_GIT\MyExistingApp"
-# Note: existing .ai\models.json is preserved; if upgrading from v2 -> v3, merge templates\.ai\models.json (or pass -Force) to enable fallback chains and UI num_ctx 16384 overrides.
+.\deploy-pipeline.ps1 -TargetRepoPath "C:\_GIT\MyExistingApp" -UpdateModels
+# -UpdateModels backs up your old .ai\models.json to .ai\models.json.bak and installs the v3 routing
+# (fallback chains, UI num_ctx 16384 overrides, Review3, CropCheck) while preserving constitution.md, ui.config.json, and slices.
 
 cd C:\_GIT\MyExistingApp
 .\.ai\ui\setup-ui.ps1   # installs/updates UI npm dependencies
