@@ -48,9 +48,11 @@ This repository uses the **ZeroCool AI Coding Pipeline**, a 6-stage hybrid workf
 
 ---
 
-## UI-Fidelity Track (Stages U0–U4) — for slices with `Type: UI`
+## UI-Fidelity Track (Stages U0–U4) — Conditional on an Accessible Reference Website
 
-UI slices must match the **production reference site** (no framework source is available). They are verified by a deterministic visual gate, not by xUnit/bUnit. Follow `.agents/skills/ui-fidelity/SKILL.md`.
+> **When active**: Only run this track when `.ai/ui/ui.config.json` has `"enabled": true` and a reachable `"referenceUrl"` (configured during `deploy-pipeline.ps1` or Stage 1). If there is **no** reference website (or it is inaccessible), skip all UI comparison tasks (`setup-ui`, `capture-reference`, `verify-ui`, `ui-loop`) and build UI slices via standard Stages 2–6 (`-IncludeUiRules` + `bUnit`).
+
+When active, UI slices (`Type: UI`) match the **production reference site** (no framework source needed) and are verified by a deterministic visual gate instead of xUnit/bUnit. Follow `.agents/skills/ui-fidelity/SKILL.md`.
 
 | Stage | Name | Who / What |
 | :--- | :--- | :--- |

@@ -4,7 +4,7 @@ Hybrid AI coding pipeline for **.NET 10+ (LTS)** applications (Shared RCL + Blaz
 
 It has **two tracks**:
 - **Logic & Feature Track (Stages 1–6)** — Vertical-slice TDD with xUnit/bUnit, `dotnet build -warnaserror`, local repair, and two-family diff review.
-- **UI-Fidelity Track (Stages U0–U4)** — Automated visual & computed-style diff loop against a live production reference site (no source files required), using Playwright + Stylelint + regression locking at **zero frontier tokens** inside the loop.
+- **UI-Fidelity Track (Stages U0–U4, conditional)** — Activated **only** when you have an accessible live reference/example website to reverse-engineer (prompted automatically during initialization or Stage 1). Runs an automated visual & computed-style diff loop (Playwright + Stylelint + regression locking) at **zero frontier tokens** inside the loop. If there is no reference website, all UI comparison tasks are automatically skipped and UI slices use standard `bUnit` TDD.
 
 For full diagrams, stage details, and context-budget mechanics, see [PIPELINE-FLOW.md](PIPELINE-FLOW.md).
 
@@ -13,7 +13,7 @@ For full diagrams, stage details, and context-budget mechanics, see [PIPELINE-FL
 ## 1. One-Time Machine Prerequisites
 
 1. **.NET 10+ SDK (LTS)** installed.
-2. **Node.js 18+** installed *(used by the UI-fidelity tooling: Playwright, pixel diff, Stylelint, axe-core)*.
+2. **Node.js 18+** installed *(only required when reverse-engineering a live reference website via the UI-fidelity tooling)*.
 3. **Ollama** running locally at `http://localhost:11434` with the pipeline models pulled:
    ```powershell
    ollama pull qwen2.5-coder:7b   # Tests, Implement, UiImplement
@@ -47,16 +47,18 @@ cd C:\_GIT\MyNewApp
 git init -b main
 
 # 2. Deploy the ZeroCool pipeline templates from this repo
+#    - Interactively asks if you have a live example/reference website URL to reverse-engineer,
+#      checks HTTP reachability, and enables UI comparison ONLY if accessible.
+#    - Non-interactive options: -ReferenceUrl "https://..." [-RunUiSetup]  OR  -NoReferenceSite
 cd C:\_GIT\ZeroCoolAICodingPipeline
 .\deploy-pipeline.ps1 -TargetRepoPath "C:\_GIT\MyNewApp"
 
-# 3. Run one-time UI tooling setup inside the new repo
-#    (installs Playwright, Chromium, stylelint, axe-core; add -OllamaTuning / -PullModels if needed)
+# 3. ONLY if you enabled a reference website above (skip for greenfield apps with no reference site):
 cd C:\_GIT\MyNewApp
 .\.ai\ui\setup-ui.ps1 -PullModels
 
 # 4. (Optional) Install git pre-commit quality gate
-#    -Ui also runs verify-ui.ps1 when .razor or .css files are staged
+#    -Ui runs verify-ui.ps1 when .razor/.css files are staged (auto-skipped when no reference site is enabled)
 .\.ai\install-hooks.ps1 -Ui
 
 # 5. Commit the initial pipeline scaffold
@@ -96,7 +98,7 @@ cd C:\_GIT\MyExistingApp
 2. Start a chat with a mid-tier frontier model (**T2**, e.g. Gemini Medium / Claude Sonnet) and say:
    > **"Start the pipeline"** *(or **"Guide me through the next stage"** on later slices)*
 3. Follow the `pipeline-guide` checkpoints:
-   - **Stage 1 (Frontier)**: Answers 4–6 brief questions and writes `.ai/requirements.md`. Approve before continuing.
+   - **Stage 1 (Frontier)**: Asks 5–6 brief questions—including whether there is a live example/reference website to reverse-engineer (if not already set during `deploy-pipeline.ps1`), verifies the URL is reachable before enabling UI comparison, and writes `.ai/requirements.md`. Approve before continuing.
    - **Stage 2 (Frontier)**: Reads `.ai/repo-map.md`, proposes a slice roadmap, and writes `.ai/slices/slice-XX.md` (`slice-01.md` is always the `.NET 10+` Walking Skeleton). Set `Status: Ready`.
    - **Stage 3 — Red Phase (Local `qwen2.5-coder:7b`)**:
      ```powershell
@@ -142,13 +144,16 @@ cd C:\_GIT\MyExistingApp
 
 ## 4. Using the Pipeline — Track B: UI-Fidelity Slices (Stages U0–U4)
 
+> **Conditional Track**: These comparison tasks run **only** when an accessible reference website is configured (`"enabled": true` and a reachable `"referenceUrl"` in `.ai\ui\ui.config.json`). If your app has no reference website (or the site isn't accessible), skip Section 4 completely—the pipeline automatically uses Track A (`bUnit` + `blazor-maui-ui.md`) for UI components.
+
 Use this track whenever you are matching layouts and styles against a **live production website** (for example, an Astro site where you only have the running site, not the source files).
 
 ### Step U0 — Configure & Capture the Production Reference *(once per project; 0 LLM tokens)*
 
-1. Edit `.ai\ui\ui.config.json` in your target repo:
+1. Ensure `.ai\ui\ui.config.json` in your target repo has `"enabled": true`, your reachable `"referenceUrl"` (already set if you entered it during `deploy-pipeline.ps1` or Stage 1), and your Blazor host command:
    ```json
    {
+     "enabled": true,
      "referenceUrl": "https://your-production-site.example",
      "appUrl": "http://localhost:5099",
      "app": {

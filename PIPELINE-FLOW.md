@@ -41,9 +41,11 @@ flowchart TD
 
 ---
 
-## UI-Fidelity Track (slices with `Type: UI`)
+## UI-Fidelity Track (slices with `Type: UI` — Conditional on an Accessible Reference Website)
 
-Logic slices follow Stages 1–6 above. UI slices that must match a **production reference site** (no framework source needed) use a deterministic visual gate instead of xUnit/bUnit:
+> **Conditional**: UI comparison tasks (`setup-ui`, `capture-reference`, `verify-ui`, `ui-loop`) run **only** when an accessible reference/example website is configured (`"enabled": true` and a reachable `"referenceUrl"` in `.ai/ui/ui.config.json`, prompted automatically during `deploy-pipeline.ps1` or Stage 1). When no reference site exists (or it cannot be accessed), all UI comparison tasks are skipped and UI slices follow Stages 1–6 above (`bUnit` + `blazor-maui-ui.md`).
+
+When active, UI slices that must match a **production reference site** (no framework source needed) use a deterministic visual gate instead of xUnit/bUnit:
 
 ```mermaid
 flowchart TD
@@ -94,22 +96,24 @@ flowchart TD
 
 ## Stage-by-Stage Details
 
-### Stage 0 — Bootstrap, Deploy & Setup
+### Stage 0 — Bootstrap, Deploy & Optional Reference Website Check
 Deploy the reusable pipeline templates into any new or existing target repository:
 ```powershell
 cd C:\_GIT\ZeroCoolAICodingPipeline
+# Interactively asks if there is a live example/reference website to reverse-engineer
+# (or pass -ReferenceUrl "https://..." [-RunUiSetup] or -NoReferenceSite)
 .\deploy-pipeline.ps1 -TargetRepoPath "C:\_GIT\MyNewApp"
 
+# Only needed when a reference website is enabled:
 cd C:\_GIT\MyNewApp
-.\.ai\ui\setup-ui.ps1 -OllamaTuning -PullModels   # one-time Playwright/stylelint + optional Ollama tuning
-.\.ai\install-hooks.ps1 -Ui                       # optional git pre-commit gate
+.\.ai\ui\setup-ui.ps1 -OllamaTuning -PullModels
 ```
 - Creates `.agents\rules`, `.agents\skills\*` (7 skills), `.ai\slices`, and `.ai\ui\lib`.
 - Copies `AGENTS.md`, `Directory.Build.props`, `.editorconfig`, rules, skills, `constitution.md`, `lessons.md`, `models.json`, `run-stage.ps1`, `verify-slice.ps1`, `install-hooks.ps1`, UI tooling, and both slice templates (`slice-template.md` and `slice-ui-template.md`), and appends pipeline ignore rules to `.gitignore`.
 - Re-running later safely updates rules, skills, and scripts while preserving `Directory.Build.props`, `.editorconfig`, `.ai\constitution.md`, `.ai\lessons.md`, `.ai\models.json`, `.ai\ui\ui.config.json`, and `.ai\ui\.stylelintrc.json` (unless `-Force` is passed) and **never** overwriting numbered slices (`slice-01.md`+).
 
 ### Stage 1 — Business Requirements Brief *(Gemini)*
-Open the target repository and say **"Start the pipeline"** (triggers `pipeline-guide`). Gemini interviews you with focused questions and writes `.ai/requirements.md` covering users, primary flows, Web/Desktop/Android nuances, data entities, and v1 non-goals.
+Open the target repository and say **"Start the pipeline"** (triggers `pipeline-guide`). Gemini interviews you with focused questions—including whether there is a live reference/example website URL to reverse-engineer (if not already configured in Stage 0). If a URL is given, it verifies HTTP reachability before enabling `"enabled": true` in `.ai/ui/ui.config.json`; if none or unreachable, UI comparison tasks stay disabled. Writes `.ai/requirements.md` covering users, primary flows, reference website status, Web/Desktop/Android nuances, data entities, and v1 non-goals.
 
 ### Stage 2 — Vertical Slice Mini-Specs *(Gemini)*
 Gemini proposes a numbered slice roadmap and authors `.ai/slices/slice-XX.md` from `.ai/slices/slice-template.md`:

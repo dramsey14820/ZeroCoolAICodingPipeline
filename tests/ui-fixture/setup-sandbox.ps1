@@ -32,11 +32,12 @@ $Path = (Resolve-Path $Path).Path
 Push-Location $Path
 try {
     if (-not (Test-Path .git)) { git init -q -b main; git config user.email 'fixture@example.com'; git config user.name 'fixture' }
-    & "$repo\deploy-pipeline.ps1" -TargetRepoPath $Path | Out-Null
+    & "$repo\deploy-pipeline.ps1" -TargetRepoPath $Path -NoReferenceSite | Out-Null
     Copy-Item -Path "$PSScriptRoot\reference-site", "$PSScriptRoot\app-site", "$PSScriptRoot\serve.mjs" -Destination (New-Item -ItemType Directory -Force -Path "$Path\fixture").FullName -Recurse -Force
 
     $cfg = @'
 {
+  "enabled": true,
   "referenceUrl": "http://localhost:4310",
   "appUrl": "http://localhost:4311",
   "app": { "start": "node fixture/serve.mjs app 4311", "cwd": ".", "readyPath": "/", "timeoutSec": 30 },

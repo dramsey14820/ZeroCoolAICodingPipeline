@@ -1,5 +1,6 @@
 {
-  "referenceUrl": "https://YOUR-PRODUCTION-SITE.example",
+  "enabled": false,
+  "referenceUrl": "",
   "appUrl": "http://localhost:5099",
   "app": {
     "start": "dotnet run --project src/YourApp.Web --no-launch-profile --urls http://localhost:5099",

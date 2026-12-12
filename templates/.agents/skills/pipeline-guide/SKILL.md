@@ -15,11 +15,12 @@ Your job is to act as a clear, step-by-step coach: detect the current state, tel
 
 Before responding, inspect the repository state:
 1. Check if `.ai/requirements.md` exists.
-2. List `.ai/slices/slice-*.md` (excluding `slice-template.md`) and read the `Status` line of the latest numbered slice.
-3. Check `git status --short` (note any modified or staged files).
+2. Check `.ai/ui/ui.config.json` (`enabled` and `referenceUrl`) to see whether an accessible reference website is configured for UI reverse-engineering.
+3. List `.ai/slices/slice-*.md` (excluding `slice-template.md` and `slice-ui-template.md`) and read the `Type` and `Status` lines of the latest numbered slice.
+4. Check `git status --short` (note any modified or staged files).
 
 Determine the active stage:
-- **Slice `Type: UI`** (latest numbered slice is not `Done`) -> **UI-fidelity track**: follow `.agents/skills/ui-fidelity/SKILL.md` (Stages U0-U4) instead of Stages 3-5. Check that `.ai/ui/reference/manifest.json` exists (else run U0 first: `.\.ai\ui\setup-ui.ps1`, then `.\.ai\ui\capture-reference.ps1`). UI slices use `.ai/slices/slice-ui-template.md`; Stage 6 Pass-1 review still applies.
+- **Slice `Type: UI` AND `.ai/ui/ui.config.json` has `enabled: true` with an accessible `referenceUrl` (or existing `.ai/ui/reference/manifest.json`)** (latest numbered slice is not `Done`) -> **UI-fidelity track**: follow `.agents/skills/ui-fidelity/SKILL.md` (Stages U0-U4) instead of Stages 3-5. *(If `enabled` is `false` and no reference exists, do NOT run UI comparison tasks—treat UI slices via standard Stages 3-5 with `-IncludeUiRules` and `bUnit`.)*
 - **No `.ai/requirements.md`** -> **Stage 1 (Business Requirements Brief)**
 - **`.ai/requirements.md` exists, but no numbered slice (or latest slice is `Done`)** -> **Stage 2 (Vertical Slice Technical Mini-Spec)**
 - **Active slice is `Draft`** -> **Stage 2 (Finalize & Approve Slice Spec)**
@@ -35,15 +36,19 @@ Always open your response with a compact status banner:
 ## Interactive Stage Playbook
 
 ### Stage 1: Business Requirements Brief *(Gemini High/Medium)*
-1. Read `.ai/constitution.md`.
-2. Ask the user **4–6 concise questions** (in one turn) to capture:
+1. Read `.ai/constitution.md` and check `.ai/ui/ui.config.json` (`enabled` and `referenceUrl`).
+2. Ask the user **5–6 concise questions** (in one turn) to capture:
    - Core problem & target users
    - Top 3–5 primary workflows
    - Platform specifics (Blazor Server Web vs Windows WiX Desktop vs Android)
+   - **Reference / Example Website** *(ask unless already enabled in `ui.config.json`)*: *"Is there a live example/reference website URL we should reverse-engineer for UI layout & styling?"*
    - Key data entities & storage needs
    - Explicit out-of-scope items for v1
-3. Draft `.ai/requirements.md` from their answers.
-4. **Checkpoint**: Ask the user to approve `.ai/requirements.md` before moving to Stage 2.
+3. **Configure UI Reference Mode based on their answer**:
+   - **If they provide a URL**: verify it is reachable (`Invoke-WebRequest -Uri <url> -UseBasicParsing -TimeoutSec 10`). If reachable (`HTTP < 400`), set `"enabled": true` and `"referenceUrl": "<url>"` in `.ai/ui/ui.config.json` and note that UI comparison (`setup-ui.ps1` + `capture-reference.ps1`) is active. If unreachable, warn the user and keep `"enabled": false` until accessible.
+   - **If None**: ensure `"enabled": false` and `"referenceUrl": ""` in `.ai/ui/ui.config.json`. **Skip all Playwright reference-capture and visual-comparison tasks** for this repo; build UI slices with standard Stages 2–6 (`-IncludeUiRules` + `bUnit`).
+4. Draft `.ai/requirements.md` from their answers (recording `Reference Website: <URL | None>`).
+5. **Checkpoint**: Ask the user to approve `.ai/requirements.md` before moving to Stage 2.
 
 ### Stage 2: Vertical Slice Technical Mini-Spec *(Gemini High/Medium)*
 1. Read `.ai/repo-map.md` (if present) instead of scanning the full repository to check existing interfaces, Razor routes, and SQL tables.

@@ -11,14 +11,27 @@
     Path to the target repository root directory.
 
 .PARAMETER Force
-    Overwrites an existing .ai\constitution.md if present. Existing slice-XX.md
-    files (e.g., slice-01.md, slice-02.md) are NEVER overwritten.
+    Overwrites preserved config files (.ai\constitution.md, Directory.Build.props, etc.).
+    Existing slice-XX.md files (e.g., slice-01.md, slice-02.md) are NEVER overwritten.
+
+.PARAMETER ReferenceUrl
+    Optional URL of a live reference/example website to reverse-engineer for UI & styles.
+    Verified for HTTP reachability before enabling UI comparison tasks in .ai\ui\ui.config.json.
+
+.PARAMETER NoReferenceSite
+    Explicitly disables UI reference-site comparison without prompting (greenfield UI mode).
+
+.PARAMETER RunUiSetup
+    Automatically runs .ai\ui\setup-ui.ps1 when an accessible ReferenceUrl is configured.
 
 .EXAMPLE
     .\deploy-pipeline.ps1 -TargetRepoPath "C:\_GIT\MyDotNetApp"
 
 .EXAMPLE
-    .\deploy-pipeline.ps1 -TargetRepoPath "C:\_GIT\MyDotNetApp" -Force
+    .\deploy-pipeline.ps1 -TargetRepoPath "C:\_GIT\MyDotNetApp" -ReferenceUrl "https://example.com" -RunUiSetup
+
+.EXAMPLE
+    .\deploy-pipeline.ps1 -TargetRepoPath "C:\_GIT\MyDotNetApp" -NoReferenceSite
 #>
 [CmdletBinding(SupportsShouldProcess = $true)]
 param(
@@ -27,7 +40,16 @@ param(
     [string]$TargetRepoPath,
 
     [Parameter(Mandatory = $false)]
-    [switch]$Force
+    [switch]$Force,
+
+    [Parameter(Mandatory = $false)]
+    [string]$ReferenceUrl = '',
+
+    [Parameter(Mandatory = $false)]
+    [switch]$NoReferenceSite,
+
+    [Parameter(Mandatory = $false)]
+    [switch]$RunUiSetup
 )
 
 Set-StrictMode -Version Latest
@@ -184,5 +206,72 @@ $existingSlices = Get-ChildItem -Path (Join-Path -Path $resolvedTarget -ChildPat
 if ($existingSlices) {
     Write-Host "Preserved numbered slices:" -ForegroundColor DarkGray
     foreach ($slice in $existingSlices) { Write-Host "  - .ai\slices\$($slice.Name)" }
+}
+
+# 4. Configure optional reference website for UI reverse-engineering (only enabled when accessible)
+$uiConfigPath = Join-Path -Path $resolvedTarget -ChildPath '.ai\ui\ui.config.json'
+$uiEnabled = $false
+$configuredUrl = ''
+
+if (-not $WhatIfPreference -and (Test-Path -Path $uiConfigPath -PathType Leaf)) {
+    $uiCfg = [System.IO.File]::ReadAllText($uiConfigPath, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
+    $existingUrl = if ($uiCfg.PSObject.Properties['referenceUrl']) { ([string]$uiCfg.referenceUrl).Trim() } else { '' }
+    $existingEnabled = if ($uiCfg.PSObject.Properties['enabled']) { [bool]$uiCfg.enabled } else { $false }
+
+    $candidateUrl = ''
+    if ($NoReferenceSite) {
+        $candidateUrl = ''
+    } elseif (-not [string]::IsNullOrWhiteSpace($ReferenceUrl)) {
+        $candidateUrl = $ReferenceUrl.Trim()
+    } elseif ($existingEnabled -and -not [string]::IsNullOrWhiteSpace($existingUrl) -and $existingUrl -notmatch 'YOUR-PRODUCTION-SITE') {
+        $candidateUrl = $existingUrl
+    } elseif ([Environment]::UserInteractive -and -not [Console]::IsInputRedirected) {
+        Write-Host ""
+        $ans = Read-Host 'Is there a live example/reference website URL to reverse-engineer for UI & styles? (Leave blank for None)'
+        $candidateUrl = if ($null -ne $ans) { $ans.Trim() } else { '' }
+    }
+
+    if ([string]::IsNullOrWhiteSpace($candidateUrl)) {
+        $uiEnabled = $false
+        $configuredUrl = ''
+    } else {
+        if ($candidateUrl -notmatch '^https?://') { $candidateUrl = 'https://' + $candidateUrl }
+        $configuredUrl = $candidateUrl
+        Write-Host "Checking accessibility of reference website: $configuredUrl ..." -ForegroundColor Cyan
+        try {
+            $resp = Invoke-WebRequest -Uri $configuredUrl -Method Get -TimeoutSec 10 -UseBasicParsing -ErrorAction Stop
+            if ([int]$resp.StatusCode -lt 400) {
+                $uiEnabled = $true
+                Write-Host "  Accessible (HTTP $([int]$resp.StatusCode)) - UI-fidelity comparison track ENABLED." -ForegroundColor Green
+            } else {
+                Write-Warning "Reference website returned HTTP $([int]$resp.StatusCode). UI comparison tasks will stay disabled until the site is accessible."
+            }
+        } catch {
+            Write-Warning "Could not access '$configuredUrl' ($($_.Exception.Message)). UI comparison tasks will stay disabled until the site is accessible."
+        }
+    }
+
+    if ($uiCfg.PSObject.Properties['enabled']) { $uiCfg.enabled = $uiEnabled }
+    else { $uiCfg | Add-Member -NotePropertyName 'enabled' -NotePropertyValue $uiEnabled }
+    $uiCfg.referenceUrl = $configuredUrl
+    [System.IO.File]::WriteAllText($uiConfigPath, ($uiCfg | ConvertTo-Json -Depth 8), (New-Object System.Text.UTF8Encoding($false)))
+
+    if ($uiEnabled -and $RunUiSetup) {
+        Push-Location $resolvedTarget
+        try { & (Join-Path $resolvedTarget '.ai\ui\setup-ui.ps1') } finally { Pop-Location }
+    }
+}
+
+Write-Host ""
+if ($uiEnabled) {
+    Write-Host "Next steps (Reference website active: $configuredUrl):" -ForegroundColor Cyan
+    if (-not $RunUiSetup) { Write-Host "  1. .\.ai\ui\setup-ui.ps1 [-OllamaTuning] [-PullModels]" }
+    Write-Host "  2. Set appUrl & app.start in .ai\ui\ui.config.json (your *.Web Blazor Server project)"
+    Write-Host "  3. .\.ai\ui\capture-reference.ps1 -FontsOut <Shared.UI>\wwwroot\fonts -CssOut <Shared.UI>\wwwroot\css"
+    Write-Host "  4. Open the repo in Antigravity and say: ""Start the pipeline"""
+} else {
+    Write-Host "Next steps (No accessible reference website - UI comparison tasks skipped):" -ForegroundColor Cyan
+    Write-Host "  1. Open the repo in Antigravity and say: ""Start the pipeline"""
+    Write-Host "  (If you later want to match a live website, pass -ReferenceUrl <url> or set enabled=true + referenceUrl in .ai\ui\ui.config.json)"
 }
 

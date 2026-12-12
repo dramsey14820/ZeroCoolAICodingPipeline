@@ -43,6 +43,10 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\common.ps1"
+$refStatus = Get-UiReferenceStatus
+if (-not $refStatus.Enabled -and -not $refStatus.HasCapture) {
+    throw "UI comparison loop requires an accessible reference website ($($refStatus.Reason)). For greenfield UI without a reference site, use standard feature-slice (Stages 3-5) with -IncludeUiRules."
+}
 Assert-UiTools
 $started = Get-Date
 
