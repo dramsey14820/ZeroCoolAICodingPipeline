@@ -25,8 +25,9 @@
     Automatically runs .ai\ui\setup-ui.ps1 when an accessible ReferenceUrl is configured.
 
 .PARAMETER UpdateModels
-    Upgrades an existing .ai\models.json to the latest v3 routing (fallback chains, UI 16K overrides,
-    Review3, CropCheck) without overwriting other preserved files like constitution.md or ui.config.json.
+    Upgrades an existing .ai\models.json to the latest v4 routing (expert retries-exhausted tier, per-model
+    temperature, nomic-embed-text embedding config, CommitMsg, upgraded CropCheck, non-Qwen Review3 fallback)
+    without overwriting other preserved files like constitution.md or ui.config.json.
     Saves a backup of the previous file to .ai\models.json.bak before replacing.
 
 .EXAMPLE
@@ -135,6 +136,7 @@ $filesToDeploy = @(
     @{ RelativePath = '.ai\golden-slice-example.md';               PreserveIfExists = $false },
     @{ RelativePath = '.ai\run-stage.ps1';                         PreserveIfExists = $false },
     @{ RelativePath = '.ai\check-memory.ps1';                      PreserveIfExists = $false },
+    @{ RelativePath = '.ai\embed-index.ps1';                       PreserveIfExists = $false },
     @{ RelativePath = '.ai\verify-slice.ps1';                      PreserveIfExists = $false },
     @{ RelativePath = '.ai\update-repo-map.ps1';                   PreserveIfExists = $false },
     @{ RelativePath = '.ai\install-hooks.ps1';                     PreserveIfExists = $false },
@@ -178,10 +180,10 @@ foreach ($entry in $filesToDeploy) {
     if ($entry.PreserveIfExists -and -not $Force -and (Test-Path -Path $dstPath -PathType Leaf)) {
         if ($relPath -eq '.ai\models.json' -and $UpdateModels) {
             $backupPath = "$dstPath.bak"
-            if ($PSCmdlet.ShouldProcess($dstPath, "Backup existing models.json to '$backupPath' and update to v3")) {
+            if ($PSCmdlet.ShouldProcess($dstPath, "Backup existing models.json to '$backupPath' and update to v4")) {
                 Copy-Item -Path $dstPath -Destination $backupPath -Force
                 Copy-Item -Path $srcPath -Destination $dstPath -Force
-                $copiedFiles.Add('.ai\models.json (upgraded via -UpdateModels; previous saved to .ai\models.json.bak)')
+                $copiedFiles.Add('.ai\models.json (upgraded to v4 via -UpdateModels; previous saved to .ai\models.json.bak)')
             }
             continue
         }
@@ -198,7 +200,7 @@ foreach ($entry in $filesToDeploy) {
 # 2b. Keep generated/working files out of git in the target repo (idempotent)
 $ignorePath = Join-Path -Path $resolvedTarget -ChildPath '.gitignore'
 $ignoreMarker = '# ZeroCool AI Coding Pipeline (generated files)'
-$ignoreBlock = @($ignoreMarker, '.ai/last-ui-diff.txt', '.ai/last-visual-diff.txt', '.ai/last-error.txt', '.ai/escalation.md', '.ai/out/', '.ai/repo-map.md')
+$ignoreBlock = @($ignoreMarker, '.ai/last-ui-diff.txt', '.ai/last-visual-diff.txt', '.ai/last-error.txt', '.ai/escalation.md', '.ai/out/', '.ai/repo-map.md', '.ai/index.json', '.ai/slice-context.md')
 $existingIgnore = if (Test-Path -Path $ignorePath -PathType Leaf) { [System.IO.File]::ReadAllText($ignorePath) } else { '' }
 if ($existingIgnore -notmatch [regex]::Escape($ignoreMarker)) {
     if ($PSCmdlet.ShouldProcess($ignorePath, 'Append pipeline ignore rules')) {
@@ -244,24 +246,24 @@ if ($existingSlices) {
     foreach ($slice in $existingSlices) { Write-Host "  - .ai\slices\$($slice.Name)" }
 }
 
-# 3b. v3 notice: models.json is preserved on re-deploy, so a pre-v3 file has no fallback chains / UI overrides
+# 3b. v4 notice: models.json is preserved on re-deploy, so a pre-v4 file lacks v4 routing (embedding, CommitMsg, expert tier)
 $deployedModels = Join-Path -Path $resolvedTarget -ChildPath '.ai\models.json'
 if ((Test-Path -Path $deployedModels -PathType Leaf) -and -not $WhatIfPreference) {
     $mtxt = [System.IO.File]::ReadAllText($deployedModels)
-    if ($mtxt -notmatch '"fallbacks"') {
-        Write-Warning "Preserved .ai\models.json predates v3 (no fallback chains, no UI num_ctx override, no Review3/CropCheck)."
+    if ($mtxt -notmatch '"fallbacks"' -or $mtxt -notmatch '"CommitMsg"' -or $mtxt -notmatch '"embedding"') {
+        Write-Warning "Preserved .ai\models.json predates v4 (missing v4 embedding config, CommitMsg stage, or expert retries-exhausted routing)."
         if ([Environment]::UserInteractive -and -not [Console]::IsInputRedirected) {
-            $ans = Read-Host 'Upgrade .ai\models.json to v3 now? (Your current file will be backed up to .ai\models.json.bak; other configs stay untouched) [y/N]'
+            $ans = Read-Host 'Upgrade .ai\models.json to v4 now? (Your current file will be backed up to .ai\models.json.bak; other configs stay untouched) [y/N]'
             if ($ans -match '^\s*[yY]') {
                 $srcModels = Join-Path -Path $templatesRoot -ChildPath '.ai\models.json'
                 Copy-Item -Path $deployedModels -Destination "$deployedModels.bak" -Force
                 Copy-Item -Path $srcModels -Destination $deployedModels -Force
-                Write-Host "  Upgraded .ai\models.json to v3 (backup saved to .ai\models.json.bak)." -ForegroundColor Green
+                Write-Host "  Upgraded .ai\models.json to v4 (backup saved to .ai\models.json.bak)." -ForegroundColor Green
             } else {
                 Write-Host "  Kept existing .ai\models.json. Re-run with -UpdateModels anytime to upgrade it." -ForegroundColor DarkGray
             }
         } else {
-            Write-Host "  Re-run with -UpdateModels to upgrade .ai\models.json (backs up to .ai\models.json.bak; preserves constitution.md and ui.config.json)." -ForegroundColor Yellow
+            Write-Host "  Re-run with -UpdateModels to upgrade .ai\models.json to v4 (backs up to .ai\models.json.bak; preserves constitution.md and ui.config.json)." -ForegroundColor Yellow
         }
     }
 }

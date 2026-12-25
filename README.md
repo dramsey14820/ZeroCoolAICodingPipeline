@@ -1,14 +1,14 @@
-# ZeroCoolAICodingPipeline (v3)
+# ZeroCoolAICodingPipeline (v4)
 
-Hybrid AI coding pipeline for **.NET 10+ (LTS)** applications (Shared RCL + Blazor Server + .NET MAUI Blazor Hybrid for Windows/WiX & Android) that pairs **frontier models** (**Gemini** and **Claude Sonnet 5.5 / Opus 5.5**, routed by slice type) with **local Ollama models** (`qwen2.5-coder:7b`, `qwen3:8b`, `qwen3.5:9b`, `gemma4:e4b`, `llama3.1:8b`, `qwen3.5:4b`, `gemma3:4b`, plus `qwen3-coder:30b` Q2_K Expert Fix) in Antigravity / Visual Studio 2026.
+Hybrid AI coding pipeline for **.NET 10+ (LTS)** applications (Shared RCL + Blazor Server + .NET MAUI Blazor Hybrid for Windows/WiX & Android) that pairs **frontier models** (**Gemini** and **Claude Sonnet 5.5 / Opus 5.5**, routed by slice type) with **local Ollama models** (`qwen2.5-coder:7b`, `qwen3:8b`, `qwen3.5:9b`, `deepseek-r1:8b`, `deepseek-coder-v2:16b`, `gemma4:e4b`, `llama3.1:8b`, `mistral:7b`, `phi4-mini`, `qwen2.5-coder:3b`, `qwen3.5:4b`, `gemma3:4b`, `nomic-embed-text`) in Antigravity / Visual Studio 2026.
 
 **Priorities (in order):** **token usage first, quality second, speed last.**
 
 It has **two tracks** (and routes models by slice type `Type: UI` vs `Type: Logic`):
-- **Logic & Feature Track (Stages 1–6)** — Vertical-slice TDD with xUnit/bUnit, deterministic gates (`dotnet build -warnaserror`, `dotnet test`, zero-token CSS/token checks, and Playwright visual gate for UI slices), ordered local fallback chains with RAM/VRAM preflight (`.ai/check-memory.ps1`), Expert Fix before frontier escalation, and multi-family diff review.
-- **UI-Fidelity Track (Stages U0–U4, conditional)** — Activated **only** when you have an accessible live reference/example website to reverse-engineer (prompted automatically during initialization or Stage 1). Runs an automated visual & computed-style diff loop (Playwright + Stylelint + regression locking) at **zero frontier tokens** inside the loop, inheriting the v3 fallback chain automatically. If there is no reference website, all UI comparison tasks are automatically skipped and UI slices use standard `bUnit` TDD.
+- **Logic & Feature Track (Stages 1–6)** — Vertical-slice TDD with xUnit/bUnit, deterministic gates (`dotnet build -warnaserror`, `dotnet test`, zero-token CSS/token checks, and Playwright visual gate for UI slices), ordered local fallback chains + a **`retries-exhausted` Expert Fix tier** (`deepseek-r1:8b` / `deepseek-coder-v2:16b`) with RAM/VRAM preflight (`.ai/check-memory.ps1`), **local semantic retrieval** (`nomic-embed-text`), zero-token housekeeping (`CommitMsg` / `Summarize` via `phi4-mini`), and true multi-family diff review.
+- **UI-Fidelity Track (Stages U0–U4, conditional)** — Activated **only** when you have an accessible live reference/example website to reverse-engineer (prompted automatically during initialization or Stage 1). Runs an automated visual & computed-style diff loop (Playwright + Stylelint + regression locking) at **zero frontier tokens** inside the loop, inheriting the v4 fallback chain automatically. If there is no reference website, all UI comparison tasks are automatically skipped and UI slices use standard `bUnit` TDD.
 
-For full diagrams, "What changed in v3", routing tables, and context-budget mechanics, see [PIPELINE-FLOW.md](PIPELINE-FLOW.md).
+For full diagrams, "What changed in v4", routing tables, and context-budget mechanics, see [PIPELINE-FLOW.md](PIPELINE-FLOW.md).
 
 ---
 
@@ -20,22 +20,25 @@ Target local profile: **AMD Ryzen 7 7700, 16 GB RAM, NVIDIA RTX 4060 (8 GB VRAM)
 2. **Node.js 18+** installed *(only required when reverse-engineering a live reference website via the UI-fidelity tooling / Playwright visual gate)*.
 3. **Ollama** running locally at `http://localhost:11434` with the pipeline models pulled:
    ```powershell
-   ollama pull qwen2.5-coder:7b   # Tests (8K), Implement (Logic 8K / UI 16K), UiImplement
-   ollama pull qwen3:8b           # Primary local Fix (think:true) & Pass-1 Review (think:false)
-   ollama pull qwen3.5:9b         # Primary UiFix (think:false) & first Fix/Review fallback
-   ollama pull gemma4:e4b         # Review2 (second-family opinion, think:false)
-   ollama pull llama3.1:8b        # Review3 (optional third-family opinion)
-   ollama pull qwen3.5:4b         # Summarize (cheap log/attempt helper)
-   ollama pull gemma3:4b          # Optional vision CropCheck on UI escalation crops (-CropCheck)
+   # Primary stage & embedding models
+   ollama pull qwen2.5-coder:7b       # Tests (8K), Implement (Logic 8K / UI 16K), UiImplement
+   ollama pull qwen3:8b               # Primary local Fix (think:true, temp 0.6) & Pass-1 Review (think:false)
+   ollama pull qwen3.5:9b             # Primary UiFix (think:false) & vision/review fallback
+   ollama pull gemma4:e4b             # Review2 (2nd-family) & primary vision CropCheck
+   ollama pull llama3.1:8b            # Review3 (optional 3rd-family opinion)
+   ollama pull phi4-mini:latest       # Summarize & CommitMsg (fast 2.5 GB zero-token helper)
+   ollama pull nomic-embed-text       # Local semantic retrieval & lesson dedup (.ai/embed-index.ps1)
 
-   # Optional Expert Fix (attempt after retry cap, ~11.3 GB, runs via RAM spill at ~5-10 tok/s; memory-checked)
-   ollama pull hf.co/unsloth/Qwen3-Coder-30B-A3B-Instruct-GGUF:Q2_K
-
-   # Optional bake-off candidate ONLY (do NOT assign to a stage)
-   ollama pull deepseek-coder-v2:16b
+   # Expert retries-exhausted & family-diverse fallbacks (also pulled by setup-ui.ps1 -PullFallbacks)
+   ollama pull deepseek-r1:8b         # Expert Fix (retries-exhausted, think:true, temp 0.6)
+   ollama pull deepseek-coder-v2:16b  # Expert Fix / UiFix MoE fallback (RAM-guarded) & ui-bakeoff
+   ollama pull mistral:7b             # Review3 non-Qwen fallback & CommitMsg fallback
+   ollama pull qwen2.5-coder:3b       # Ultra-low-VRAM floor fallback + IDE inline FIM autocomplete
+   ollama pull qwen3.5:4b             # Summarize / CommitMsg / Review2 / CropCheck fallback
+   ollama pull gemma3:4b              # CropCheck vision fallback
    ```
-   > **Do NOT wire `qwen3-coder:30b` Q4_K_M (19 GB)** on a 16 GB RAM box — it requires ~13 GB of free RAM and cannot load in a real working session. Only the **Q2_K** build is wired as the Expert Fix fallback.
-   *(You can also let `.\.ai\ui\setup-ui.ps1 -PullModels` pull any missing primary stage models automatically.)*
+   > **Do NOT wire `qwen3-coder:30b` (Q4_K_M or Q2_K)** on a 16 GB RAM box — 30B builds require heavy RAM offloading or lose syntax precision at Q2_K. Revisit after a RAM upgrade to 32 GB.
+   *(You can also let `.\.ai\ui\setup-ui.ps1 -PullModels` pull missing primary + embedding models, or `-PullFallbacks` to pull all fallback models too.)*
 4. *(Recommended on 8 GB VRAM GPUs)* Enable Ollama Flash Attention & quantized KV cache so 8B–9B models stay 100% on GPU (and 16K UI contexts fit comfortably):
    ```powershell
    # Or pass -OllamaTuning to .ai\ui\setup-ui.ps1 inside any deployed repo, then restart the Ollama tray app
@@ -87,7 +90,7 @@ git commit -m "chore: initialize ZeroCool AI Coding Pipeline v3"
 | `AGENTS.md`, `Directory.Build.props`, `.editorconfig` | Agent routing, Roslyn analyzer baseline, C# code style | `Directory.Build.props` & `.editorconfig` preserved unless `-Force` |
 | `.agents/rules/` | `csharp-standards.md`, `blazor-maui-ui.md`, `wix-maui-packaging.md` | Always updated |
 | `.agents/skills/` | `pipeline-guide`, `feature-slice`, `style-extraction`, `visual-verify`, `ui-fix`, `ui-fidelity`, `css-debug-playbook`, `ui-reference-capture`, `escalation-brief`, `lessons-learned` | Always updated |
-| `.ai/` | `constitution.md`, `lessons.md`, `models.json`, `golden-slice-example.md`, `run-stage.ps1`, `check-memory.ps1`, `verify-slice.ps1`, `update-repo-map.ps1`, `install-hooks.ps1` | `constitution.md`, `lessons.md`, `models.json` preserved unless `-Force` |
+| `.ai/` | `constitution.md`, `lessons.md`, `models.json`, `golden-slice-example.md`, `run-stage.ps1`, `check-memory.ps1`, `embed-index.ps1`, `verify-slice.ps1`, `update-repo-map.ps1`, `install-hooks.ps1` | `constitution.md`, `lessons.md`, `models.json` preserved unless `-Force` |
 | `.ai/slices/` | `slice-template.md`, `slice-ui-template.md` | Numbered slices (`slice-01.md`+) are **never** overwritten |
 | `.ai/ui/` | `setup-ui.ps1`, `capture-reference.ps1`, `verify-ui.ps1`, `ui-loop.ps1`, `build-escalation.ps1`, `ui-bakeoff.ps1`, `ui.config.json`, `.stylelintrc.json` | `ui.config.json` & `.stylelintrc.json` preserved unless `-Force` |
 | `.gitignore` | Appends ignore rules for transient `.ai/` reports (`last-error.txt`, `last-ui-diff.txt`, `last-visual-diff.txt`) & backups | Appended idempotently |
@@ -99,8 +102,9 @@ Re-run `deploy-pipeline.ps1` against the existing repo at any time to pull the l
 ```powershell
 cd C:\_GIT\ZeroCoolAICodingPipeline
 .\deploy-pipeline.ps1 -TargetRepoPath "C:\_GIT\MyExistingApp" -UpdateModels
-# -UpdateModels backs up your old .ai\models.json to .ai\models.json.bak and installs the v3 routing
-# (fallback chains, UI num_ctx 16384 overrides, Review3, CropCheck) while preserving constitution.md, ui.config.json, and slices.
+# -UpdateModels backs up your old .ai\models.json to .ai\models.json.bak and installs the v4 routing
+# (expert retries-exhausted tier, per-model temperature, nomic-embed-text config, CommitMsg, upgraded CropCheck,
+# non-Qwen Review3 fallback) while preserving constitution.md, ui.config.json, and slices.
 
 cd C:\_GIT\MyExistingApp
 .\.ai\ui\setup-ui.ps1   # installs/updates UI npm dependencies
@@ -108,14 +112,14 @@ cd C:\_GIT\MyExistingApp
 
 ---
 
-## 3. Model Routing by Slice Type (v3)
+## 3. Model Routing by Slice Type (v4)
 
 Stage 2 tags every slice as `Type: UI` (touches `.razor`, `.razor.css`, `app.css`, or Astro-derived layout) or `Type: Logic` (everything else). `run-stage.ps1` and `verify-slice.ps1` read the tag automatically.
 
 | Slice Type | Stage 1 (Req) | Stage 2 (Spec) | Stage 3 (Red) | Stage 4 (Green) | Stage 5 (Gate & Fix) | Stage 6 Pass-1 | Stage 6 Pass-2 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **UI** | Gemini (High) | Claude Opus 5.5 (High) | `qwen2.5-coder:7b` (`8K`) | Claude Sonnet 5.5 (High) *(or local `16K`)* | `verify-slice.ps1` (CSS + Playwright visual gate) + `qwen3.5:9b` (max 3* + Expert Fix) | `qwen3:8b` (`16K`) + `Review2`/`3` | Claude Opus 5.5 (High) |
-| **Logic** | Gemini (High/Med) | Gemini (High/Med) | `qwen2.5-coder:7b` (`8K`) | `qwen2.5-coder:7b` (`8K`) | `verify-slice.ps1` (build/test/CSS) + `qwen3:8b` (max 2 + Expert Fix) | `qwen3:8b` (`8K`) + `Review2`/`3` | Gemini (High/Med), risk-gated |
+| **UI** | Gemini (High) | Claude Opus 5.5 (High) | `qwen2.5-coder:7b` (`8K`) | Claude Sonnet 5.5 (High) *(or local `16K`)* | `verify-slice.ps1` (CSS + Playwright visual gate) + `qwen3.5:9b` (max 3*) | `qwen3:8b` (`16K`) + `Review2`/`3` | Claude Opus 5.5 (High) |
+| **Logic** | Gemini (High/Med) | Gemini (High/Med) | `qwen2.5-coder:7b` (`8K`) | `qwen2.5-coder:7b` (`8K`) | `verify-slice.ps1` (build/test/CSS) + `qwen3:8b` (max 2) | `qwen3:8b` (`8K`) + `Review2`/`3` | Gemini (High/Med), risk-gated |
 
 *\*UI retry cap of 3 applies only once the Playwright visual gate exists (captured reference + Playwright installed); otherwise the logic cap (2) applies. Claude and Gemini draw from separate Antigravity quota pools; Opus is reserved for architecture/audits while Sonnet handles UI implementation.*
 
@@ -143,7 +147,7 @@ Stage 2 tags every slice as `Type: UI` (touches `.razor`, `.razor.css`, `app.css
        -AllowedPaths src\MyApp.Shared.UI\Components\Home.razor,src\MyApp.Web\Program.cs `
        -IncludeUiRules -Apply
      ```
-   - **Stage 5 — Deterministic Gate & Local Repair (`verify-slice.ps1` + local fallback chain + Expert Fix)**:
+   - **Stage 5 — Deterministic Gate & Local Repair (`verify-slice.ps1` + local fallback chain)**:
      ```powershell
      .\.ai\verify-slice.ps1   # build -warnaserror -> dotnet test -> CSS checks -> Playwright visual gate (UI)
      ```
@@ -160,7 +164,7 @@ Stage 2 tags every slice as `Type: UI` (touches `.razor`, `.razor.css`, `app.css
          -TargetFiles src\MyApp.Shared.UI\Components\Hero.razor.css `
          -VisualDiff .ai\last-visual-diff.txt -Attempt 1 -Apply
        ```
-     - **Expert Fix**: After the local cap (2 for Logic, 3 for UI with visual gate), passing `-Attempt 3` (Logic) or `-Attempt 4` (UI) invokes `qwen3-coder:30b` Q2_K (after `.ai\check-memory.ps1` checks live RAM/VRAM) as one free attempt before escalating to a fresh frontier chat.
+     - **Expert Retry & Escalation Cap**: When the normal local cap is reached (2 for Logic, 3 for UI with visual gate), `verify-slice.ps1` offers **one local Expert Fix attempt** (`-Attempt 3` Logic / `-Attempt 4` UI) routed via `"when": "retries-exhausted"` (`deepseek-r1:8b` → RAM-guarded `deepseek-coder-v2:16b` for `Fix`; `deepseek-coder-v2:16b` → `deepseek-r1:8b` for `UiFix`). If still red after that expert shot, stop local retries and escalate to a fresh frontier chat.
    - **Stage 6 — Two-Tier Quality Gate & Commit**:
      ```powershell
      git add <slice-files>
@@ -168,9 +172,12 @@ Stage 2 tags every slice as `Type: UI` (touches `.razor`, `.razor.css`, `app.css
      # Pass-1 local multi-family review (UI slices automatically use num_ctx: 16384)
      .\.ai\run-stage.ps1 -Stage Review  -SlicePath .ai\slices\slice-01.md -IncludeUiRules  # qwen3:8b
      .\.ai\run-stage.ps1 -Stage Review2 -SlicePath .ai\slices\slice-01.md -IncludeUiRules  # gemma4:e4b
-     .\.ai\run-stage.ps1 -Stage Review3 -SlicePath .ai\slices\slice-01.md -IncludeUiRules  # llama3.1:8b (optional 3rd family)
+     .\.ai\run-stage.ps1 -Stage Review3 -SlicePath .ai\slices\slice-01.md -IncludeUiRules  # llama3.1:8b -> mistral:7b (optional 3rd family)
+
+     # Optional zero-token Conventional Commit message via phi4-mini
+     .\.ai\run-stage.ps1 -Stage CommitMsg -SlicePath .ai\slices\slice-01.md
      ```
-     Complete Pass-2 audit on `git diff --staged` (**Claude Opus 5.5 High** for UI slices; **Gemini High/Medium** risk-gated for Logic slices). Mark `Status: Done`, commit, and refresh the repo map:
+     Complete Pass-2 audit on `git diff --staged` (**Claude Opus 5.5 High** for UI slices; **Gemini High/Medium** risk-gated for Logic slices). Mark `Status: Done`, commit, and refresh the repo map + local semantic index:
      ```powershell
      git commit -m "feat(slice-01): <summary>"
      .\.ai\update-repo-map.ps1
@@ -257,10 +264,12 @@ Copy `.ai\slices\slice-ui-template.md` to `.ai\slices\slice-XX.md` (with Claude 
 | :--- | :--- |
 | `.\.ai\verify-slice.ps1 [-CssChecksOnly] [-FormatCheck]` | Deterministic Stage 5 gate: build `-warnaserror` + `dotnet test` + CSS token/rule checks + Playwright visual gate (UI) |
 | `.\.ai\check-memory.ps1 -Model <model> [-ReportOnly]` | Live Windows RAM (`Win32_OperatingSystem`) + VRAM (`nvidia-smi`) + Ollama `/api/ps` preflight with `[C]lose / [F]all back / [P]roceed` prompt |
+| `.\.ai\embed-index.ps1 [-Mode Index\|Query\|SliceContext\|CheckLesson]` | Local semantic indexing & retrieval via `nomic-embed-text` (top-K Stage 2 `.ai\slice-context.md`, top-K `lessons.md` injection, duplicate-lesson check) |
 | `.\.ai\ui\verify-ui.ps1 [-Routes /] [-Scope 2]` | Standalone UI visual gate (build + stylelint + computed-style/box/pixel diff + regression lock) |
-| `.\.ai\ui\ui-bakeoff.ps1 -SlicePath ... [-Models ...]` | Compare local Ollama models on the same UI slice (default list includes `qwen2.5-coder:7b`, `qwen3:8b`, `qwen3.5:9b`, `gemma4:e4b`, and bakeoff-only `deepseek-coder-v2:16b`); saves `.ai\ui\out\bakeoff.csv` |
-| `.\.ai\run-stage.ps1 -Stage Summarize -InputFile <file>` | Summarize long logs or attempt histories locally with `qwen3.5:4b` |
-| `.ai\models.json` | Per-stage routing, `ui` `numCtx: 16384` overrides, `retryCaps`, and ordered `fallbacks` (`when`, `needsRamGB`, `needsVramGB`) |
+| `.\.ai\ui\ui-bakeoff.ps1 -SlicePath ... [-Models ...]` | Compare local Ollama models on the same UI slice (`qwen2.5-coder:7b`, `qwen3:8b`, `qwen3.5:9b`, `deepseek-r1:8b`, `gemma4:e4b`, `deepseek-coder-v2:16b`); saves `.ai\ui\out\bakeoff.csv` |
+| `.\.ai\run-stage.ps1 -Stage Summarize -InputFile <file>` | Summarize long logs or attempt histories locally with `phi4-mini:latest` (fallback `qwen3.5:4b`) |
+| `.\.ai\run-stage.ps1 -Stage CommitMsg [-SlicePath ...]` | Draft a Conventional Commit message from `git diff --staged` locally with `phi4-mini:latest` (0 frontier tokens) |
+| `.ai\models.json` | Per-stage routing, per-model `temperature`, `ui` `numCtx: 16384` overrides, `embedding` config, `retryCaps`, and ordered `fallbacks` (`when`, `needsRamGB`, `needsVramGB`) |
 | `.ai\ledger.csv` | Auto-generated log of every local stage call, fallback attempt, and manual frontier degraded-mode switch |
 | `.ai\lessons.md` | Compact cross-slice rules automatically injected into local prompts (keep under ~20 lines) |
 | `.\.ai\install-hooks.ps1 [-Ui] [-Uninstall]` | Install/remove a git pre-commit hook enforcing `verify-slice.ps1` (and `verify-ui.ps1` when `-Ui` is set) |

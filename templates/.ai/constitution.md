@@ -18,4 +18,4 @@
 ## Token & Handoff Rules
 - **Local Cap**: `num_ctx: 8192` default (`Tests` `8192`; `16384` UI Implement/Review; routing/fallbacks in `.ai/models.json`).
 - **Context**: Only this file, active slice, target files, error/visual diff, `.ai/lessons.md`. Never dump the repo.
-- **Gate**: `verify-slice.ps1` (build `-warnaserror` + test + CSS checks + UI visual gate) -> max 2 logic / 3 UI retries + 1 Expert Fix -> frontier. Pass-1 local -> Pass-2 frontier (Logic: Gemini; UI: Claude Opus 5.5).
+- **Gate**: `verify-slice.ps1` (build `-warnaserror` + test + CSS checks + UI visual gate) -> max 2 logic / 3 UI retries -> frontier. Pass-1 local -> Pass-2 frontier (Logic: Gemini; UI: Claude Opus 5.5).
